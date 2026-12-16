@@ -1,7 +1,7 @@
 ============================================================
  War in the North - Widescreen Mod
  Author:  Imyala
- Version: 1.9
+ Version: 1.9.1
  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
  Licensed under MIT. Copyright (c) 2026 Imyala.
  Keep this header intact in forks and redistributions.
@@ -234,7 +234,16 @@ INSTALL
 
        ...\steamapps\common\LORWIN
 
-2  Double-click install.bat and answer the resolution question.
+2  Double-click install.bat.  It shows your main monitor's resolution -
+   press Enter to use it, or type the one you play at (3440x1440,
+   3440 x 1440 and 3440*1440 are all understood).
+
+   On a 16:9 or 16:10 screen the HUD is left exactly as the game ships it
+   (there is nothing to move) and you still get local split screen, the
+   F5/F6 save keys and the FOV zoom keys.
+
+   The first lines the installer prints are the mod version and the game
+   build it found.  If you ever ask for help, copy the whole window.
 
 Or from a command prompt in that folder:
 
@@ -476,6 +485,38 @@ NOTES
 
 CHANGES
 -------
+1.9.1  Installer hardening.  What ends up in witn.exe and in the HUD files is
+       byte-for-byte what 1.9 writes - only the installer around it changed.
+
+     * WHY: a player reported "GetKeyState is not imported by this
+       executable" on Patch 2.  That is the message of the 1.0 - 1.8.1
+       installers (see 1.9 below); the output was from a copy of the mod
+       made in August.  Nothing in the old output said so.  Every script now
+       prints its version and the game build first, so a pasted error
+       always names the release that produced it.
+
+     * install.bat no longer trusts "where python": on a fresh Windows that
+       finds the Microsoft Store placeholder, which is not Python.  Each
+       candidate (py -3, python, python3) is started and has to answer as
+       Python 3.  The .bat files are saved with Windows line endings.
+
+     * The resolution question moved into witn_patch.py --setup: it reads the
+       main monitor's real resolution and offers it as the default, accepts
+       "5120 x 1440", "5120X1440", "5120*1440", and asks again on a typo
+       instead of failing.
+
+     * 16:9 / 16:10 screens (laptops, handhelds): up to 1.9 the HUD step
+       stopped with "16:9 or narrower" and install.bat reported "Something
+       went wrong" although the exe half had worked.  Now the HUD is left
+       stock (or put back to stock if an earlier ultrawide install moved it)
+       and the install finishes cleanly.
+
+     * The game still running, a read-only folder or an antivirus guarding
+       it now give a plain "Windows would not let the installer write
+       witn.exe" with what to do, not a Python traceback.  witn.exe is
+       written through a temp file and renamed, so it is always either the
+       old file or the complete new one.
+
 1.9  Works on Patch 2 (v1.000.004, 3 Nov 2026).
 
      * The new executable no longer imports GetKeyState, so every earlier

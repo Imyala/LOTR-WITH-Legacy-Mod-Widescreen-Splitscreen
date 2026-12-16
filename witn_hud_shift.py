@@ -2,7 +2,7 @@
 # ============================================================
 #  War in the North - Widescreen Mod
 #  Author:  Imyala
-#  Version: 1.9
+#  Version: 1.9.1
 #  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
 #  Licensed under MIT. Copyright (c) 2026 Imyala.
 #  Keep this header intact in forks and redistributions.
@@ -41,7 +41,24 @@ Usage (from the game folder):
 __author__ = 'Imyala'
 __license__ = 'MIT'
 __credits__ = ['Imyala']
-import argparse, hashlib, os, shutil, struct
+import argparse, hashlib, os, re, shutil, struct
+
+VERSION = '1.9.1'
+
+
+def parse_res(text):
+    """(width, height) from whatever a person types: 3440x1440, 3440 x 1440,
+    3440*1440 ...  The same rule as witn_patch.py."""
+    nums = re.findall(r'\d+', str(text))
+    if len(nums) != 2:
+        raise SystemExit(f"'{str(text).strip()}' is not a resolution - it must look like "
+                         f"3440x1440 (width x height)")
+    w, h = int(nums[0]), int(nums[1])
+    if not (320 <= w <= 32768 and 200 <= h <= 16384):
+        raise SystemExit(f"{w}x{h} is not a screen resolution - it must look like "
+                         f"3440x1440 (width x height)")
+    return w, h
+
 
 HUD = os.path.join('res', 'gui', 'hud', '_bin', 'pc64', 'hud_hd.s2.sdf')
 FE = os.path.join('res', 'gui', 'frontend', '_bin', 'pc64', 'frontend_hd.s2.sdf')
@@ -613,7 +630,7 @@ def restore(path, build, what):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default='.')
-    ap.add_argument('--res', default='3440x1440')
+    ap.add_argument('--res', nargs='+', default=['3440x1440'])
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--revert', action='store_true')
     ap.add_argument('--icon-scale', type=float, default=0.85,
@@ -693,6 +710,8 @@ def main():
                     help='also scale text elements (off by default - scaling them '
                          'clips the string inside its own box)')
     a = ap.parse_args()
+    a.res = ' '.join(a.res) if isinstance(a.res, list) else a.res
+    print(f'War in the North - Widescreen Mod {VERSION} (HUD) - by Imyala (MIT licence)')
 
     global _ROOT
     _ROOT = a.root
@@ -714,7 +733,8 @@ def main():
             restore(os.path.join(a.root, rel), build, 'the backup')
         return
 
-    w, h = (int(x) for x in a.res.lower().split('x'))
+    w, h = parse_res(a.res)
+    a.res = f'{w}x{h}'
     aspect = w / h
     shift = (720.0 * max(aspect, 16 / 9) - 1280.0) / 2.0
     if a.fill:
