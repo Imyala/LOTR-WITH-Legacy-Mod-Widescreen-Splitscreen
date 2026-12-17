@@ -1,76 +1,103 @@
+<!--
 ============================================================
  War in the North - Widescreen Mod
  Author:  Imyala
  Version: 1.9.4
  Home:    https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen
+
  Licensed under MIT. Copyright (c) 2026 Imyala.
  Keep this header intact in forks and redistributions.
 ============================================================
+-->
 
-For The Lord of the Rings: War in the North - Legacy Edition on Steam.
-Works on the launch build, Patch 1 and Patch 2.
+# War in the North - Widescreen Mod
 
+Adds ultrawide support and improves local split screen for **The Lord of the Rings: War in the North - Legacy Edition** on Steam.
 
-WHAT IT DOES
-  * Adds ultrawide resolutions to the video options: 2560x1080, 3440x1440,
-    3840x1600, 5120x1440.
-  * HUD and menus keep their proper shape instead of being stretched, and
-    the HUD sits at the edges of the screen.
-  * The camera shows more at the sides instead of zooming in.
-  * Loading screens fill the screen.
-  * Local split screen (two controllers): each half gets a properly shaped
-    HUD and a wider camera, and each controller stays with its player.
+**Version 1.9.4** by [Imyala](https://github.com/Imyala) supports the launch build, Patch 1 and Patch 2.
 
+[Installation](#installation) · [Local split screen](#local-split-screen) · [Troubleshooting](#troubleshooting) · [Uninstall](#uninstall) · [Changelog](#changelog)
 
-INSTALL
-  1. Install Python 3 from https://www.python.org/downloads/ and tick
-     "Add python.exe to PATH" in the installer.
-  2. Extract EVERY file from this zip into the game folder, the one that
-     contains witn.exe:   ...\steamapps\common\LORWIN
-  3. Fully quit the game, run install.bat and press Enter to accept your
-     monitor's resolution (or type another one).
-  4. Start the game and pick that resolution in the video options.
+## Features
 
-  After a game update, run install.bat again.
-  On a normal 16:9 monitor the mod still installs (for split screen); the
-  HUD is left exactly as the game ships it.
+- **Ultrawide resolutions** — Adds 2560×1080, 3440×1440, 3840×1600 and 5120×1440 to the video options.
+- **HUD and menus** — Keeps both in proportion and positions the HUD at the edges of the screen.
+- **Wider camera** — Shows more of the scene on either side without zooming in.
+- **Loading screens** — Fills the entire display.
+- **Local split screen** — Gives each player a correctly proportioned HUD and a wider camera. Each controller stays assigned to its player.
 
+## Installation
 
-UNINSTALL
-  In the game folder:   python witn_patch.py --revert
-                        python witn_hud_shift.py --revert
-  or in Steam: the game > Properties > Installed Files > Verify integrity.
+1. Install [Python 3](https://www.python.org/downloads/). Select **Add python.exe to PATH** in the installer.
+2. Extract **every file** from the mod ZIP into the game folder containing `witn.exe`. The folder is usually at `...\steamapps\common\LORWIN`.
+3. Quit the game completely, then run `install.bat`.
+4. Press **Enter** to accept your monitor’s resolution, or type a different resolution and press **Enter**.
+5. Launch the game and select that resolution in the video options.
 
+> [!IMPORTANT]
+> Run `install.bat` again after each game update.
 
-LOCAL SPLIT SCREEN
-  * You need two controllers.  Keyboard + one controller is one player, and
-    three local players is not possible in this game.
-  * Plug both controllers in before launching.  Go to the hero (Fellowship)
-    lobby with player 1, then press Start on the second controller.
-  * Do not disable Steam Input for the game.  PlayStation and Switch Pro
-    controllers only work through it, and a Logitech pad with an X / D
-    switch on the back must be set to X.
+On a **16:9 monitor**, you can still install the mod for split screen. The standard HUD stays unchanged.
 
+## Local split screen
 
-IF SOMETHING GOES WRONG
-  * "witn.exe is not in this folder"   the files are not in the game folder.
-  * Python not found                   reinstall Python with "Add to PATH".
-  * Permission error                   the game is still running - quit it.
-  * The mod is gone after an update    run install.bat again.
-  * Anything else: open an issue on the GitHub page above and paste the
-    whole install window into it.
+You need **two controllers**. The game treats a keyboard and one controller as a single player and supports a maximum of two local players.
 
+### Set up your controllers
 
-WHAT'S NEW
-  1.9.4   Split screen: the two controllers no longer swap players.
-  1.9.3   Split screen: HUD no longer drawn too wide; wider camera.
-  1.9.2   Split screen: camera fixed on ultrawide monitors.
-  1.9.1   Installer understands "5120 x 1440", clearer error messages.
-  1.9     Works on game Patch 2.
+- Keep **Steam Input** enabled for the game. PlayStation and Switch Pro controllers require it.
+- If your Logitech controller has an **X/D** switch on the back, set it to **X**.
 
+### Join a game
 
-LICENCE
-  MIT - see LICENSE.  Fork it, improve it, ship it in a mod pack, but keep
-  Imyala in the credits, link back to the original and/or the GitHub page
-  above, and if you release a modified version say what you changed.
-  padpin.c is the source of the controller routine built into witn_patch.py.
+1. Connect both controllers before launching the game.
+2. As Player 1, enter the hero selection (Fellowship) lobby.
+3. Press **Start** on the second controller to join as Player 2.
+
+## Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| `witn.exe is not in this folder` | Extract all mod files into the folder containing `witn.exe`. |
+| Python not found | Reinstall Python 3 and select **Add python.exe to PATH**. |
+| Permission error | Quit the game completely, then run the installer again. |
+| The mod stopped working after a game update | Run `install.bat` again. |
+
+For any other problem, [open a GitHub issue](https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen/issues) and paste the **full output from the installer window** into the report.
+
+## Uninstall
+
+Choose either method.
+
+### Command line
+
+Open a terminal in the game folder and run both commands.
+
+```powershell
+python witn_patch.py --revert
+python witn_hud_shift.py --revert
+```
+
+### Steam
+
+Right-click the game in your Steam library, then select **Properties → Installed Files → Verify integrity of game files**.
+
+## Changelog
+
+| Version | Changes |
+| --- | --- |
+| **1.9.4** | Fixed controllers swapping players in split screen. |
+| **1.9.3** | Corrected the overly wide split-screen HUD and widened the camera view. |
+| **1.9.2** | Fixed the split-screen camera on ultrawide monitors. |
+| **1.9.1** | Added support for resolution entries such as `5120 x 1440` and improved installer error messages. |
+| **1.9** | Added support for game Patch 2. |
+
+## Source
+
+[`padpin.c`](padpin.c) contains the source code for the controller routine built into [`witn_patch.py`](witn_patch.py).
+
+## Licence and credits
+
+Copyright © 2026 Imyala. Released under the [MIT Licence](LICENSE).
+
+You’re welcome to fork the mod, improve it or include it in a mod pack. Keep the header intact, credit **Imyala** and link back to the original mod or its [GitHub repository](https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen). If you release a modified version, describe what you changed.
