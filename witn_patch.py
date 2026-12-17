@@ -3,7 +3,7 @@
 #  War in the North - Widescreen Mod
 #  Author:  Imyala
 #  Version: 1.9.4
-#  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
+#  Home:    https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen
 #  Licensed under MIT. Copyright (c) 2026 Imyala.
 #  Keep this header intact in forks and redistributions.
 # ============================================================
@@ -127,6 +127,7 @@ import argparse
 import hashlib, os, re, shutil, struct, subprocess, sys
 
 VERSION = '1.9.4'
+HOME = 'https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen'
 BANNER = f'War in the North - Widescreen / Save Keys patcher {VERSION} - by Imyala (MIT licence)'
 # what the guided install (install.bat -> --setup) prints instead: the setup
 # screens name the widescreen fix and split screen only
@@ -241,7 +242,7 @@ def find(data, pattern, what):
                          f"the game was updated.\n"
                          f"Nothing was changed.  If the game has just had an update, this "
                          f"version of the mod ({VERSION})\nis older than the game: get the "
-                         f"newest one from the guide.")
+                         f"newest one from\n{HOME}")
     if len(hits) > 1:
         raise SystemExit(f"{what}: {len(hits)} candidates {hits}; refusing to guess")
     return hits[0]
@@ -665,7 +666,7 @@ HOOK_CALL = 15
 # --- RequestSaveMsg::Handle -------------------------------------------------
 # The host broadcasts RequestSaveMsg when a checkpoint fires; this is what the
 # joined client runs on receipt.  It is the client's only route to a save, and
-# it is the thing the Steam "merchant trick" guide is really groping for.  The
+# it is the thing the players' "merchant trick" is really groping for.  The
 # handler is unique in the image and hands us both addresses we need:
 #     call CheckpointMgr()      the singleton
 #     jmp  RequestSave(mgr)     sets the pending-save flag + its timer

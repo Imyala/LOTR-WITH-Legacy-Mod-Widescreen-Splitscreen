@@ -3,7 +3,7 @@ rem ============================================================
 rem  War in the North - Widescreen Mod
 rem  Author:  Imyala
 rem  Version: 1.9.4
-rem  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
+rem  Home:    https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen
 rem  Licensed under MIT. Copyright (c) 2026 Imyala.
 rem  Keep this header intact in forks and redistributions.
 rem ============================================================

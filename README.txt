@@ -2,7 +2,7 @@
  War in the North - Widescreen Mod
  Author:  Imyala
  Version: 1.9.4
- Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
+ Home:    https://github.com/Imyala/LOTR-WITN-Legacy-Mod-Widescreen-Splitscreen
  Licensed under MIT. Copyright (c) 2026 Imyala.
  Keep this header intact in forks and redistributions.
 ============================================================
@@ -63,7 +63,8 @@ IF SOMETHING GOES WRONG
   * Python not found                   reinstall Python with "Add to PATH".
   * Permission error                   the game is still running - quit it.
   * The mod is gone after an update    run install.bat again.
-  * Anything else: copy the whole install window into a comment on the guide.
+  * Anything else: open an issue on the GitHub page above and paste the
+    whole install window into it.
 
 
 WHAT'S NEW
@@ -76,6 +77,6 @@ WHAT'S NEW
 
 LICENCE
   MIT - see LICENSE.  Fork it, improve it, ship it in a mod pack, but keep
-  Imyala in the credits, link back to the original guide, and if you release
-  a modified version say what you changed.
+  Imyala in the credits, link back to the original and/or the GitHub page
+  above, and if you release a modified version say what you changed.
   padpin.c is the source of the controller routine built into witn_patch.py.

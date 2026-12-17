@@ -2,8 +2,8 @@
  * padpin.c - War in the North widescreen patch: controller pin (1.9.4)
  * Copyright (c) 2026 Imyala.  MIT licence - see LICENSE.
  * Fork it, improve it, ship it in a mod pack, but keep Imyala in the credits,
- * link back to the original guide, and if you release a modified version say
- * what you changed.
+ * link back to the original and/or the GitHub page, and if you release a
+ * modified version say what you changed.
  *
  * WHAT IT REPLACES
  * The game's pad code (Patch 2: 0x1407a8fc0, run every frame) decides which
