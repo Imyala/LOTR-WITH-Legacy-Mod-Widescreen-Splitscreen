@@ -2,7 +2,6 @@
  War in the North - Widescreen Mod
  Author:  Imyala
  Version: 1.9.4
- Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
  Licensed under MIT. Copyright (c) 2026 Imyala.
  Keep this header intact in forks and redistributions.
 ============================================================
@@ -50,12 +49,6 @@ LOCAL SPLIT SCREEN
   * Do not disable Steam Input for the game.  PlayStation and Switch Pro
     controllers only work through it, and a Logitech pad with an X / D
     switch on the back must be set to X.
-  * With two local players you cannot join someone else's online game.
-
-
-KEYS
-  F5 / F6        quicksave (F5 out in the levels, F6 in the hub towns)
-  Numpad - + *   camera zoom out / in / back to normal
 
 
 IF SOMETHING GOES WRONG
@@ -63,7 +56,6 @@ IF SOMETHING GOES WRONG
   * Python not found                   reinstall Python with "Add to PATH".
   * Permission error                   the game is still running - quit it.
   * The mod is gone after an update    run install.bat again.
-  * Anything else: copy the whole install window into a comment on the guide.
 
 
 WHAT'S NEW
