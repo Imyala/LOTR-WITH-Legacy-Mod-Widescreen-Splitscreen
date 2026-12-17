@@ -50,12 +50,6 @@ LOCAL SPLIT SCREEN
   * Do not disable Steam Input for the game.  PlayStation and Switch Pro
     controllers only work through it, and a Logitech pad with an X / D
     switch on the back must be set to X.
-  * With two local players you cannot join someone else's online game.
-
-
-KEYS
-  F5 / F6        quicksave (F5 out in the levels, F6 in the hub towns)
-  Numpad - + *   camera zoom out / in / back to normal
 
 
 IF SOMETHING GOES WRONG
