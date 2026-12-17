@@ -2,7 +2,7 @@
 # ============================================================
 #  War in the North - Widescreen Mod
 #  Author:  Imyala
-#  Version: 1.9.1
+#  Version: 1.9.4
 #  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
 #  Licensed under MIT. Copyright (c) 2026 Imyala.
 #  Keep this header intact in forks and redistributions.
@@ -15,7 +15,8 @@ Patches 1-3 are the ultrawide fix and are only useful above 16:9.  Patch 4 is
 the save keys, which are useful to everyone; run with --save-only to get those
 on their own.
 
-Five edits to witn.exe.  See README-ultrawide.txt for the full write-up.
+Six edits to witn.exe.  README.txt is the short version for players; this
+header is the full write-up.
 
   1. RESOLUTION UNLOCK - the mode list is filtered against four hard-coded
      aspect ratios (16:9, 16:10, 4:3, 5:4) to within 0.0001, so 3440x1440
@@ -83,6 +84,26 @@ Five edits to witn.exe.  See README-ultrawide.txt for the full write-up.
      rcx; called with a null context it CRASHED.  1.6 final uses RequestSave,
      which the engine itself calls with just the manager pointer.)
 
+  6. CONTROLLER PIN (1.9.4, local split screen) - the game decides which
+     controller is player 1 and which is player 2 afresh EVERY FRAME: pad slot
+     0 takes the lowest connected XInput index, slot 1 the next one, and
+     nothing remembers the answer.  On Steam every controller reaches the game
+     through Steam Input (the game switches its own RawInput.dll PlayStation /
+     Switch support off when Steam is running, and treats an XInput pad Steam
+     Input has no handle for as unplugged), so "lowest index" is whatever order
+     Steam is presenting at that moment.  When Steam renumbers two controllers
+     mid-game - seen with a PlayStation pad next to a Logitech - the two players
+     swap characters and stay swapped.  The index search in that routine is
+     replaced by a call into .wsave: a small routine (padpin.c, compiled and
+     embedded below as PADPIN_CODE) remembers the Steam Input handle behind
+     each slot and gives each slot the index ITS controller is on.  In
+     two-player split screen the engine's "move the remaining pad down to slot
+     0" step is also held off, so a controller that drops out for a moment
+     comes back to its own player instead of handing the other player's
+     controller across.  Without Steam, without two Steam controllers, or with
+     a RawInput.dll gamepad in a slot, the routine applies the game's own rule
+     exactly.  --no-pad-pin leaves all of it stock.
+
 Usage
     python3 witn_patch.py                            # apply everything
     python3 witn_patch.py --res 5120x1440            # a different ultrawide
@@ -90,6 +111,7 @@ Usage
     python3 witn_patch.py --save-key 0x77            # bind F8 instead of F5
     python3 witn_patch.py --fov-scale 1.1            # a little wider than stock
     python3 witn_patch.py --no-fov                   # leave the camera alone
+    python3 witn_patch.py --no-pad-pin               # leave controller order to the game
     python3 witn_patch.py --no-savekey               # ultrawide only, no save key
     python3 witn_patch.py --revert                   # restore the original
     python3 witn_patch.py --exe /path/to/witn.exe
@@ -104,8 +126,11 @@ __credits__ = ['Imyala']
 import argparse
 import hashlib, os, re, shutil, struct, subprocess, sys
 
-VERSION = '1.9.1'
+VERSION = '1.9.4'
 BANNER = f'War in the North - Widescreen / Save Keys patcher {VERSION} - by Imyala (MIT licence)'
+# what the guided install (install.bat -> --setup) prints instead: the setup
+# screens name the widescreen fix and split screen only
+SETUP_BANNER = f'War in the North - Widescreen patcher {VERSION} - by Imyala (MIT licence)'
 
 ASPECTS = struct.pack('<4f', 16 / 9, 16 / 10, 4 / 3, 5 / 4)
 SLOT_219, SLOT_329 = 3, 2      # the 5:4 entry, and the 4:3 entry
@@ -709,6 +734,198 @@ FOVP = [
 FOV_HALF, FOV_CALL = 15, 66    # offsets of the two rel32 operands
 
 
+# --- the controller pin (1.9.4) ----------------------------------------------
+# The per-frame pad assignment (Patch 2: 0x1407a8fc0).  For each pad slot:
+#     a RawInput.dll gamepad in the slot?  -> XInput index = -1, next slot
+#     else scan XInput upward from ebx for a connected pad      <- replaced
+#     store it in [slot+0xD0]; ebx = that + 1
+# r14d = slot number, rdi = the pad vector, rsi/r15 = slot offset / base.
+PADSITE = [
+    0x4A,0x83,0xBC,0x3E,0xC0,0x00,0x00,0x00,0x00,       # cmp  qword [rsi+r15+0xC0],0
+    0x74,0x0E,                                          # je   scan
+    0x42,0xC7,0x84,0x3E,0xD0,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,  # mov dword [..+0xD0],-1
+    0xEB,0x43,                                          # jmp  next
+    0x0F,0x57,0xC0,                                     # scan: xorps xmm0,xmm0     <- [25]
+    0x0F,0x11,0x44,0x24,0x20,                           # movups [rsp+0x20],xmm0
+    0x83,0xFB,0x04,                                     # cmp  ebx,4
+    0x7D,0x17,                                          # jge  none
+    0x48,0x8D,0x54,0x24,0x20,                           # lea  rdx,[rsp+0x20]
+    0x8B,0xCB,                                          # mov  ecx,ebx
+    0xE8,None,None,None,None,                           # call XInputGetState       <- [45]
+    0x85,0xC0,                                          # test eax,eax
+    0x74,0x07,                                          # je   found
+    0xFF,0xC3,                                          # inc  ebx
+    0x83,0xFB,0x04,                                     # cmp  ebx,4
+    0x7C,0xE9,                                          # jl   (loop)
+    0x83,0xFB,0x04,                                     # cmp  ebx,4
+    0xB8,0xFF,0xFF,0xFF,0xFF,                           # mov  eax,-1
+    0x0F,0x4C,0xC3,                                     # cmovl eax,ebx
+    0x42,0x89,0x84,0x3E,0xD0,0x00,0x00,0x00,            # mov  [rsi+r15+0xD0],eax   <- [72] resume
+    0x48,0x8B,0x07,                                     # mov  rax,[rdi]
+    0x8B,0x9C,0x06,0xD0,0x00,0x00,0x00,                 # mov  ebx,[rsi+rax+0xD0]
+    0xFF,0xC3,                                          # inc  ebx
+    0x48,0x8B,0x07,                                     # mov  rax,[rdi]
+    0x44,0x89,0xB4,0x06,0xB8,0x00,0x00,0x00,            # mov  [rsi+rax+0xB8],r14d
+]
+PADSITE_HOOK, PADSITE_CALL, PADSITE_RESUME = 25, 45, 72
+
+# The compaction step that follows: a slot that is not connected (bit 0 of
+# [slot+0xB4] clear) is swapped with the first connected slot above it.
+PADCOMP = [
+    0x45,0x8B,0x90,0xB4,0x00,0x00,0x00,                 # mov  r10d,[r8+0xB4]
+    0x41,0xF6,0xC2,0x01,                                # test r10b,1               <- [7]
+    0x0F,0x85,None,None,None,None,                      # jne  next slot            <- [11]
+    0x41,0x8D,0x4F,0x01,                                # lea  ecx,[r15+1]          <- [17] back
+    0x3B,0xCA,                                          # cmp  ecx,edx
+    0x0F,0x83,None,None,None,None,                      # jae  next slot
+]
+PADCOMP_TEST, PADCOMP_JNE, PADCOMP_BACK = 7, 11, 17
+
+# SteamInput()->GetControllerForGamepadIndex(pad's XInput index): names the
+# game's SteamInput context and the SteamInternal_ContextInit import slot.
+STEAMIN_TAIL = bytes([0x48,0x8B,0x03,                   # mov  rax,[rbx]
+                      0x48,0x8B,0xCB,                   # mov  rcx,rbx
+                      0x8B,0x97,0xD0,0x00,0x00,0x00,    # mov  edx,[rdi+0xD0]
+                      0xFF,0x90,0x30,0x01,0x00,0x00])   # call [rax+0x130]
+
+# padpin_pick() - compiled from padpin.c (in the Widescreen mod's zip; build.sh
+# in the project's padpin folder reproduces these bytes with clang 18).  It has
+# no imports and no relocations; PADPIN_XDATA is its unwind information.
+PADPIN_CODE = bytes.fromhex(
+    '4157415641554154565755534883ec784c89cb4c89c689cf4c8b2283f9010f84'
+    '1401000085ff0f852c0100004989d7488b8424e8000000488b8c24e000000048'
+    'c7431800000000ffd04c8b30b0014d85f60f84f300000041837f10020f82ee00'
+    '00004983bc24a0010000000f85df000000488b0b488b53084889c848894c2430'
+    '4885c90f95c04889d148895424284885d20f95c120c1884c24230f841d010000'
+    '8b6b1083fd030f8711010000448b7b144183ff030f87030100004439fd0f84fa'
+    '000000488d54246089e9ffd685c00f85e9000000498b064c89f189eaff903001'
+    '0000483b4424300f85d0000000488d5424604489f9ffd685c00f85be00000049'
+    '8b064c89f14489faff9030010000483b4424280f85a4000000c7432000000000'
+    '31c0488b8c24f00000008339020f94c089431ce970030000837b18007416c743'
+    '18000000008b6b14eb5c84c07506eb5684c0745285ff7461ffcf4869c7e00000'
+    '00418b8404d000000085c0bfffffffff0f49f8ffc7bdffffffff83ff037f2748'
+    '8d5c24606666662e0f1f84000000000089f94889daffd685c07409ffc783ff04'
+    '75eeeb0289fd89e84883c4785b5d5f5e415c415d415e415fc331ffebb84c8964'
+    '24704531ffc744243cffffffffc7442424ffffffff41bdffffffff41bcffffff'
+    'ff31c0488944244831c0488944244031c0488944245831c0488944245031edeb'
+    '2a483b4424288b4c243c89c80f44c585c90f48c8894c243c0f1f840000000000'
+    'ffc583fd040f848400000089e9488d542460ffd685c075e8498b064c89f189ea'
+    'ff90300100004889c185ed741883fd02740c83fd0175154889442458eb134889'
+    '442440eb0c4889442450eb054889442448410fabef4585ed4489e90f48cd4585'
+    'e4440f48e5440f49e9807c2423007490837c2424000f8966ffffff483b442430'
+    '0f855bffffff896c2424e971ffffff807c2423007427837c2424004c8b442458'
+    '4c8b4c2450448b54243c78264585d27821c7432000000000e9de0000004489e5'
+    '4489e84c8b4424584c8b4c2450e9100100008b4320ffc089432083f8780f82b8'
+    '000000488b8424f0000000833802756831c0eb1048894c243089442424ffc083'
+    'f8047476410fa3c773f34c89c985c074164c89c183f801740e83f802488b4c24'
+    '48480f444c24404885c974d1483b4c243074ca483b4c242874c3837c24240078'
+    'b34585d2488b542428480f48d14889542428440f48d0eba548c7430800000000'
+    '48c7030000000031c0488944243031c04889442428e937ffffff488b44243048'
+    '8903488b44242848894308837c24240078094585d20f8916ffffff48837c2430'
+    '0074394489e54489e848837c242800743131c0488b8c24f00000008339020f94'
+    'c089431cb801000000488944243048894424288b6c24244489d0eb064489e544'
+    '89e848837c243000740c48837c2428000f858700000031c94585e4783aba0000'
+    '00004585ed78484c89c94585e474184c89c14183fc01740f4183fc02488b4c24'
+    '48480f444c24404585ed740f4183fd01750e4c89c2eb1831d2eb144c89caeb0f'
+    '4183fd02488b542448480f445424404885c974134885d2740e4839d174094889'
+    '0b48895308eb0f48c743080000000048c70300000000c7432000000000896b10'
+    '8943144c8b642470c743180100000031c084c00f859bfcffffe9e8fcffff')
+PADPIN_XDATA = bytes.fromhex(
+    '0110090010e20c300b500a70096008c006d004e002f00000')
+PADPIN_END = 1214
+
+
+def _reloc_hits(p, data, rva, n):
+    """True if a base relocation lands inside [rva, rva+n) - bytes the loader
+    would rewrite must never be patched over."""
+    r_rva, r_size = p.datadir(5)
+    if not r_rva:
+        return False
+    o = p.rva2off(r_rva)
+    end = o + r_size
+    while o + 8 <= end:
+        page, size = struct.unpack_from('<II', data, o)
+        if size < 8:
+            break
+        if page <= rva + n and rva < page + 0x1000:
+            for k in range((size - 8) // 2):
+                e = struct.unpack_from('<H', data, o + 8 + 2 * k)[0]
+                if e >> 12 and rva <= page + (e & 0xFFF) < rva + n:
+                    return True
+        o += size
+    return False
+
+
+def find_padpin_sites(data):
+    """Everything the controller pin needs, or (None, reason) when this build
+    does not look as expected - the pin is then left out and the rest of the
+    patch goes ahead."""
+    p = _PE(data)
+
+    def soft(pattern):
+        n, hits, start = len(pattern), [], 0
+        first = bytes([pattern[0]])
+        while True:
+            i = data.find(first, start)
+            if i < 0 or i + n > len(data):
+                break
+            start = i + 1
+            if all(b is None or data[i + k] == b for k, b in enumerate(pattern)):
+                hits.append(i)
+        return hits[0] if len(hits) == 1 else None
+
+    so = soft(PADSITE)
+    if so is None:
+        return None, "the pad assignment loop was not found"
+    co = soft(PADCOMP)
+    if co is None:
+        return None, "the pad compaction step was not found"
+    if not (0 < co - so < 0x400):
+        return None, "the pad compaction step is not next to the assignment loop"
+    hook = so + PADSITE_HOOK
+    call = so + PADSITE_CALL
+    xinput = p.off2vma(call + 5) + struct.unpack_from('<i', data, call + 1)[0]
+    jne = co + PADCOMP_JNE
+    comp_skip = p.off2vma(jne + 6) + struct.unpack_from('<i', data, jne + 2)[0]
+    comp_back = p.off2vma(co + PADCOMP_BACK)
+
+    ctx_init = p.import_vma(b'SteamInternal_ContextInit')
+    if ctx_init is None:
+        return None, "SteamInternal_ContextInit is not imported"
+    ctxs, i = set(), 0
+    while True:
+        i = data.find(STEAMIN_TAIL, i)
+        if i < 0:
+            break
+        j = i
+        if bytes(data[j - 6:j - 4]) == b'\x0f\x84':
+            j -= 6
+        elif data[j - 2] == 0x74:
+            j -= 2
+        else:
+            j = None
+        if j is not None and bytes(data[j - 6:j]) == b'\x48\x8b\x18\x48\x85\xdb' \
+           and bytes(data[j - 12:j - 10]) == b'\xff\x15' \
+           and bytes(data[j - 19:j - 16]) == b'\x48\x8d\x0d':
+            iat = p.off2vma(j - 6) + struct.unpack_from('<i', data, j - 10)[0]
+            ctx = p.off2vma(j - 12) + struct.unpack_from('<i', data, j - 16)[0]
+            if iat == ctx_init:
+                ctxs.add(ctx)
+        i += 1
+    if len(ctxs) != 1:
+        return None, f"the SteamInput context is not unique ({len(ctxs)} candidates)"
+
+    hook_rva = p.off2vma(hook) - p.base
+    comp_rva = p.off2vma(co + PADCOMP_TEST) - p.base
+    if _reloc_hits(p, data, hook_rva, PADSITE_RESUME - PADSITE_HOOK) or \
+       _reloc_hits(p, data, comp_rva, PADCOMP_BACK - PADCOMP_TEST):
+        return None, "a base relocation lands inside a patch site"
+    return {'hook_off': hook, 'hook_len': PADSITE_RESUME - PADSITE_HOOK,
+            'comp_off': co + PADCOMP_TEST, 'comp_len': PADCOMP_BACK - PADCOMP_TEST,
+            'xinput': xinput, 'comp_skip': comp_skip, 'comp_back': comp_back,
+            'steam_ctx': ctxs.pop(), 'ctx_init': ctx_init}, None
+
+
 def _align(v, a):
     return (v + a - 1) & ~(a - 1)
 
@@ -792,7 +1009,8 @@ class _Asm:
 
 
 def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
-                   textclip=True, canvas_sites=None, split_fov=True):
+                   textclip=True, canvas_sites=None, split_fov=True,
+                   split_fov_scale=1.0, pad_pin=False, quiet_keys=False):
     """Append .wsave and wire up whichever stubs are enabled.
 
     data: bytearray of a clean witn.exe.  find: the module's pattern matcher.
@@ -800,7 +1018,14 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
     """
     p = _PE(data)
     save_stub = bool(vk)
-    if not save_stub and not fov and not textclip and not canvas_sites:
+    pad_sites = None
+    if pad_pin:
+        pad_sites, why = find_padpin_sites(data)
+        if pad_sites is None:
+            print(f"  pad pin    : left out - {why} in this build.  Everything else "
+                  f"is applied; controller order stays the game's own")
+            pad_pin = False
+    if not save_stub and not fov and not textclip and not canvas_sites and not pad_pin:
         return
 
     # ---- resolve the save-key targets ---------------------------------------
@@ -814,7 +1039,7 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
     # handed a null context (which is what crashed the 1.6 F5).
     pump = player = gks = cpmgr = reqsave = None
     call_off = None
-    need_split = bool(canvas_sites) or (fov and split_fov)
+    need_split = bool(canvas_sites) or (fov and split_fov) or pad_pin
     fov_keys = bool(fov)
     if save_stub or need_split or fov_keys:
         hook_off = find(data, HOOK, "frame loop (per-frame hook site)")
@@ -1089,11 +1314,19 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
         # their term would be under 1.0, so skip the whole scaling for them.
         rc = len(m.b); m(b'\x0F\x2F\x0D\x00\x00\x00\x00')      # comiss xmm1,[9/16]
         jsq = len(m.b); m(b'\x76\x00')                             # jbe  done (aspect<=1)
-        # the Hor+ floor comes FIRST: at 16:9 and below the term is 1.0 (stock
-        # camera), above it opens up.  The user scale is applied after it, so
-        # zooming IN (scale < 1) works at every aspect ratio - up to 1.7.2 the
-        # floor came last and a scale under 1 could not get past it.
-        r3 = len(m.b); m(b'\xF3\x0F\x5F\x0D\x00\x00\x00\x00')  # maxss xmm1,[1.0]
+        # ORDER MATTERS (1.9.2): split doubling, THEN the Hor+ floor, THEN the
+        # user zoom.
+        #   * The doubling has to see the half's own term, before the floor:
+        #     a 1720x1440 half is 0.672, doubled 1.344 - exactly the fullscreen
+        #     3440x1440 term, which is the whole point ("the pair of viewports
+        #     is one screen").  1.8 - 1.9.1 floored first (0.672 -> 1.0) and
+        #     doubled after (-> 2.0): every split half narrower than 16:9 got
+        #     the 32:9 camera - 126.9 degrees across and 118 up and down on a
+        #     21:9 monitor instead of 106.7 / 96.7.  Halves that are 16:9 or
+        #     wider (Surround, a 32:9 monitor) come out the same either way.
+        #   * The floor still comes before the user zoom, so zooming IN
+        #     (scale < 1) works at every aspect ratio - the reason the order
+        #     was touched in 1.8.
         r4 = None
         if split_fov:
             cnt_reads.append(len(m.b))
@@ -1101,6 +1334,7 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
             jn2 = len(m.b); m(b'\x75\x00')                         # jne  norm  (not 2P split)
             r4 = len(m.b); m(b'\xF3\x0F\x59\x0D\x00\x00\x00\x00')  # mulss xmm1,[2.0]
             m.b[jn2 + 1] = len(m.b) - (jn2 + 2)
+        r3 = len(m.b); m(b'\xF3\x0F\x5F\x0D\x00\x00\x00\x00')  # maxss xmm1,[1.0]   Hor+ floor
         r2 = len(m.b); m(b'\xF3\x0F\x59\x0D\x00\x00\x00\x00')  # mulss xmm1,[scale]  user zoom
         m(b'\xF3\x0F\x59\xC1')                       # mulss xmm0,xmm1
         m.b[jsq + 1] = len(m.b) - (jsq + 2)           # done:
@@ -1162,17 +1396,73 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
         _emit_canvas_b(m, 'fit', cs['c1280'], cs['c720'])
         m.rel(b'\xE9', b_back)                        # jmp back
 
+    # ---- stubs 6-8: the controller pin (1.9.4) ------------------------------
+    # See "CONTROLLER PIN" in the header and padpin.c.  Three pieces:
+    #   thunk   called from the pad loop with ecx = slot, rdx = pad vector;
+    #           adds the game's XInputGetState thunk, our state block, the
+    #           SteamInput context, SteamInternal_ContextInit and the cached
+    #           local-player count, and calls padpin_pick()
+    #   pick    PADPIN_CODE, returns the XInput index for that slot in eax
+    #   gate    in front of the engine's compaction: skipped while the pin's
+    #           "hold" flag is set (two-player split with both pads pinned)
+    pin_thunk = pin_thunk_end = pin_func = pin_gate = None
+    pin_fix = {}
+    if pad_pin:
+        ps = pad_sites
+        while len(m.b) % 16:
+            m(b'\xCC')
+        pin_thunk = len(m.b)
+        m(b'\x48\x83\xEC\x38')                       # sub  rsp,0x38
+        m.rel(b'\x4C\x8D\x05', ps['xinput'])          # lea  r8,[XInputGetState thunk]
+        pin_fix['state'] = len(m.b)
+        m(b'\x4C\x8D\x0D\x00\x00\x00\x00')          # lea  r9,[rip+pin state]
+        m.rel(b'\x48\x8D\x05', ps['steam_ctx'])       # lea  rax,[SteamInput context]
+        m(b'\x48\x89\x44\x24\x20')                   # mov  [rsp+0x20],rax      arg 5
+        m.rel(b'\x48\x8B\x05', ps['ctx_init'])        # mov  rax,[SteamInternal_ContextInit]
+        m(b'\x48\x89\x44\x24\x28')                   # mov  [rsp+0x28],rax      arg 6
+        pin_fix['count'] = len(m.b)
+        m(b'\x48\x8D\x05\x00\x00\x00\x00')          # lea  rax,[rip+count]
+        m(b'\x48\x89\x44\x24\x30')                   # mov  [rsp+0x30],rax      arg 7
+        pin_call = len(m.b)
+        m(b'\xE8\x00\x00\x00\x00')                   # call padpin_pick
+        m(b'\x48\x83\xC4\x38')                       # add  rsp,0x38
+        m(b'\xC3')                                    # ret
+        pin_thunk_end = len(m.b)
+        while len(m.b) % 16:
+            m(b'\xCC')
+        pin_func = len(m.b)
+        struct.pack_into('<i', m.b, pin_call + 1, pin_func - (pin_call + 5))
+        m(PADPIN_CODE)
+        while len(m.b) % 16:
+            m(b'\xCC')
+        pin_gate = len(m.b)
+        m(b'\x41\xF6\xC2\x01')                       # test r10b,1     slot connected?
+        m(b'\x75\x09')                               # jnz  skip        (the game's own test)
+        pin_fix['hold'] = len(m.b)
+        m(b'\x83\x3D\x00\x00\x00\x00\x00')          # cmp  dword [rip+hold],0
+        m(b'\x74\x05')                               # jz   cont        not holding: compact
+        m.rel(b'\xE9', ps['comp_skip'])                # skip: jmp  next slot
+        m.rel(b'\xE9', ps['comp_back'])                # cont: jmp  back into the compaction
+
     code_len = len(m.b)
     blob = bytearray(m.b)
     while len(blob) % 4:
         blob.append(0xCC)
     unwind_rva = new_va + len(blob)
     blob += bytes([0x01, 0x04, 0x01, 0x00, 0x04, 0x42, 0x00, 0x00])
+    pin_uw_thunk = pin_uw_func = None
+    if pad_pin:
+        pin_uw_thunk = new_va + len(blob)            # 'sub rsp,0x38'
+        blob += bytes([0x01, 0x04, 0x01, 0x00, 0x04, 0x62, 0x00, 0x00])
+        pin_uw_func = new_va + len(blob)
+        blob += PADPIN_XDATA
+        while len(blob) % 4:
+            blob.append(0)
     if fov:
         fov_asp = new_va + len(blob); blob += struct.pack('<f', 9 / 16)
         fov_one = new_va + len(blob); blob += struct.pack('<f', 1.0)
         fov_scl = new_va + len(blob); blob += struct.pack('<f', fov_scale)
-        fov_two = new_va + len(blob); blob += struct.pack('<f', 2.0)
+        fov_two = new_va + len(blob); blob += struct.pack('<f', 2.0 * split_fov_scale)
         fov_consts = {'fov_scl': fov_scl,
                       'fov_dflt': new_va + len(blob)}; blob += struct.pack('<f', fov_scale)
         fov_consts['fov_step'] = new_va + len(blob); blob += struct.pack('<f', 0.004)
@@ -1198,6 +1488,18 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
         # mov [rip+count],eax (disp +2, len 6)
         struct.pack_into('<i', blob, cnt_guard + 3, splittab - (vma + cnt_guard + 7))
         struct.pack_into('<i', blob, cnt_store + 2, ctgt - (vma + cnt_store + 6))
+    pin_state = None
+    if pad_pin:
+        while len(blob) % 8:
+            blob.append(0)
+        pin_state = new_va + len(blob)
+        blob += b'\0' * 0x28                          # struct pinstate (padpin.c)
+        o = pin_fix['state']       # lea r9,[rip+d]: 7 bytes, disp at +3
+        struct.pack_into('<i', blob, o + 3, (p.base + pin_state) - (vma + o + 7))
+        o = pin_fix['count']       # lea rax,[rip+d]
+        struct.pack_into('<i', blob, o + 3, (p.base + cnt_rva) - (vma + o + 7))
+        o = pin_fix['hold']        # cmp dword [rip+d],0: 7 bytes, disp at +2
+        struct.pack_into('<i', blob, o + 2, (p.base + pin_state + 0x1C) - (vma + o + 7))
     if gks_dynamic and (save_stub or fov_keys):
         while len(blob) % 8:
             blob.append(0)
@@ -1236,14 +1538,21 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
 
     # ---- .pdata entries so SEH can unwind through the stubs ------------------
     # both stubs open with 'sub rsp,0x28', so they share one UNWIND_INFO
+    # (the controller pin's thunk and routine carry their own UNWIND_INFO; they
+    # sit after every other stub, so the table stays sorted by address)
+    pd_funcs = [(s, en, unwind_rva) for s, en in funcs]
+    if pad_pin:
+        pd_funcs.append((pin_thunk, pin_thunk_end, pin_uw_thunk))
+        pd_funcs.append((pin_func, pin_func + PADPIN_END, pin_uw_func))
+    assert all(a[0] < b[0] for a, b in zip(pd_funcs, pd_funcs[1:]))
     pd_rva, pd_size = p.datadir(3)
     tail = p.rva2off(pd_rva) + pd_size
-    need = 12 * len(funcs)
+    need = 12 * len(pd_funcs)
     if any(data[tail:tail + need]):
         raise SystemExit(".pdata has no slack for the stubs' unwind entries")
-    for i, (s, en) in enumerate(funcs):
+    for i, (s, en, uw) in enumerate(pd_funcs):
         struct.pack_into('<III', data, tail + 12 * i,
-                         new_va + s, new_va + en, unwind_rva)
+                         new_va + s, new_va + en, uw)
     p.set_datadir(3, pd_rva, pd_size + need)
     for ent, vs, va, rs, rp in p.secs:                # grow .pdata's VirtualSize
         if va <= pd_rva < va + max(vs, rs):
@@ -1276,6 +1585,21 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
         jmp = b'\xE9' + struct.pack('<i', (vma + canvas_b_stub) - (p.off2vma(bo) + 5))
         data[bo:bo + len(B_ORIG)] = jmp + b'\xCC' * (len(B_ORIG) - 5)
 
+    if pad_pin:
+        ps = pad_sites
+        ho, hl = ps['hook_off'], ps['hook_len']
+        co, cl = ps['comp_off'], ps['comp_len']
+        if bytes(data[ho:ho + 3]) != b'\x0f\x57\xc0' or \
+           bytes(data[co:co + 6]) != b'\x41\xf6\xc2\x01\x0f\x85':
+            raise SystemExit("pad sites changed underfoot - refusing")
+        hook = (b'\x41\x8B\xCE'                       # mov  ecx,r14d   slot number
+                + b'\x48\x8B\xD7'                     # mov  rdx,rdi    the pad vector
+                + b'\xE8' + struct.pack('<i', (vma + pin_thunk) - (p.off2vma(ho) + 11)))
+        hook += b'\xEB' + bytes([hl - len(hook) - 2])   # jmp  resume (mov [slot+0xD0],eax)
+        data[ho:ho + hl] = hook + b'\xCC' * (hl - len(hook))
+        jmp = b'\xE9' + struct.pack('<i', (vma + pin_gate) - (p.off2vma(co) + 5))
+        data[co:co + cl] = jmp + b'\xCC' * (cl - 5)
+
     # ---- PE checksum ---------------------------------------------------------
     # the shipped executable stores 0 (Windows only enforces this for drivers);
     # only recompute if the vendor actually filled it in.
@@ -1288,10 +1612,12 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
         print(f"  text clip  : SetClipRect call @ 0x{clip_call_off:X} -> shim "
               f"0x{vma + clip_stub:X} (page rect 0/1280 -> -4096/8192 on X only; "
               f"real routine 0x{clip_target:X})")
-    if gks_dynamic and (save_stub or fov_keys):
+    # quiet_keys (the guided install): the key lines below are left off the
+    # setup screen; what is patched is exactly the same
+    if gks_dynamic and (save_stub or fov_keys) and not quiet_keys:
         print(f"  key input  : this build does not import GetKeyState - resolved at "
               f"run time via GetModuleHandleA/GetProcAddress into 0x{p.base + gks_slot:X}")
-    if save_stub:
+    if save_stub and not quiet_keys:
         print(f"  save key   : hook @ 0x{call_off:X} -> section {nm} @ 0x{new_rp:X} "
               f"(VK 0x{vk:02X}); RequestSave=0x{reqsave:X} mgr=0x{cpmgr:X} "
               f"guard=0x{player:X})")
@@ -1306,15 +1632,23 @@ def patch_appendix(data, find, vk=0x74, vk_client=0x75, fov=True, fov_scale=1.0,
     if need_split:
         print(f"  player count: getter 0x{getter:X} called per frame, cached @ "
               f"0x{p.base + cnt_rva:X} (guard: table ptr 0x{splittab:X})")
+    if pad_pin:
+        print(f"  pad pin    : pad loop @ 0x{pad_sites['hook_off']:X} -> 0x{vma + pin_thunk:X} "
+              f"(each controller stays with its player by Steam Input handle; "
+              f"state @ 0x{p.base + pin_state:X}); compaction @ "
+              f"0x{pad_sites['comp_off']:X} held off in two-player split")
     if fov:
         print(f"  fov (hor+) : tan call @ 0x{fov_call_off - 1:X} -> shim "
               f"0x{vma + funcs[-1][0]:X} (tanf 0x{tanf:X}, extra scale "
               f"{fov_scale:g})")
-        print(f"               zoom keys: Numpad - out, Numpad + in, Numpad * reset "
-              f"(0.5 .. 2.0 x, not saved between launches)")
+        if not quiet_keys:
+            print(f"               zoom keys: Numpad - out, Numpad + in, Numpad * reset "
+                  f"(0.5 .. 2.0 x, not saved between launches)")
         if split_fov:
             print(f"               split screen: each half gets the whole-screen "
-                  f"camera (tangent x2 when the cached player count is 2, aspect>1)")
+                  f"camera (tangent x2 when the cached player count is 2, aspect>1)"
+                  + (f", then x{split_fov_scale:g} wider (--split-fov-scale)"
+                     if abs(split_fov_scale - 1.0) > 1e-6 else ""))
 
 
 def _checksum(data):
@@ -1499,11 +1833,32 @@ def main():
                          "page), while single player, online co-op and 3-player "
                          "tri stay exactly as before.  Pass this to keep the old "
                          "static fit patch.  Ignored with --hud fill.")
+    ap.add_argument('--split-hud', choices=['fit', 'fill'], default='fit',
+                    help="the 2D layer in TWO-PLAYER split screen.  fit (default, "
+                         "1.9.3): same proportions as single player - nothing is drawn "
+                         "wide - and witn_hud_shift.py moves the split HUD's corner "
+                         "groups out to the edges of each half.  fill: the 1.7 - 1.9.2 "
+                         "behaviour, each half's page stretched to the half's full "
+                         "width (34%% too wide on a 21:9 monitor); use it together "
+                         "with witn_hud_shift.py --split-hud fill")
+    ap.add_argument('--split-fov-scale', type=float, default=1.15,
+                    help='extra field of view in two-player split screen only, on top '
+                         'of the "each half gets the whole-screen camera" rule; '
+                         '1.15 (default) shows a little more around the character, '
+                         '1.0 = exactly the fullscreen camera.  Numpad - / + still '
+                         'zoom on top of this in game')
     ap.add_argument('--no-split-fov', action='store_true',
                     help="in two-player split screen, do NOT widen each half's "
                          "camera to the whole screen's field of view.  Default: "
                          "each half gets the same horizontal FOV as fullscreen "
                          "single player, so split does not read as zoomed in.")
+    ap.add_argument('--no-pad-pin', action='store_true',
+                    help="leave controller order to the game.  By default (1.9.4) "
+                         "each controller is pinned to its player by its Steam Input "
+                         "handle, so the two players of a local split-screen game "
+                         "cannot swap characters when Steam renumbers the "
+                         "controllers or one drops out for a moment.  Not part of "
+                         "--save-only.")
     ap.add_argument('--no-savekey', action='store_true')
     ap.add_argument('--no-text-clip', action='store_true',
                     help='leave the GUI text clip rectangle alone.  It is set to the authored 1280x720 page before every string, which is why HUD numbers vanish once their cluster is moved out to the screen edge at 21:9.')
@@ -1536,7 +1891,7 @@ def main():
         sys.stdout.reconfigure(line_buffering=True)   # keep our lines in order with the HUD tool's
     except Exception:
         pass
-    print(BANNER)
+    print(SETUP_BANNER if a.setup else BANNER)
     if a.setup:
         return setup(a)
     apply_patches(a)
@@ -1630,9 +1985,8 @@ def setup(a):
         raise SystemExit(rc)
     print()
     print(f"  Done.  Fully quit the game before launching it, then pick {res}")
-    print("  in the video options.  F5 quicksaves out in the levels, F6 in the hub")
-    print("  towns (Bree, Rivendell, Nordinbad, Sarn Ford).  Numpad - / + / * zoom the")
-    print("  camera out / in / back.  Two pads plugged in before launch = split screen.")
+    print("  in the video options.  Two controllers plugged in before launch =")
+    print("  local split screen (press Start on the second one at the hero lobby).")
     print()
     print("  To undo:  witn_patch.py --revert  and  witn_hud_shift.py --revert")
 
@@ -1716,7 +2070,12 @@ def apply_patches(a):
     # The split-aware canvas detour and the in-place canvas patch are mutually
     # exclusive - both own sites A and B.  Use the detour by default in fit
     # mode; fall back to the static patch for --hud fill or --no-split-canvas.
-    split_canvas = (not a.no_gui and a.hud == 'fit' and not a.no_split_canvas)
+    if not (0.5 <= a.split_fov_scale <= 2.0):
+        raise SystemExit("--split-fov-scale must be between 0.5 and 2.0")
+    # 1.9.3: the split-aware FILL detour is now opt-in (--split-hud fill).  The
+    # default is the plain fit canvas in every mode, split screen included.
+    split_canvas = (not a.no_gui and a.hud == 'fit' and a.split_hud == 'fill'
+                    and not a.no_split_canvas)
     canvas_sites = None
     if not a.no_gui:
         if split_canvas:
@@ -1732,7 +2091,10 @@ def apply_patches(a):
                    not a.no_fov, a.fov_scale,
                    textclip=not a.no_text_clip and not a.no_gui,
                    canvas_sites=canvas_sites,
-                   split_fov=not a.no_split_fov)                 # must be last
+                   split_fov=not a.no_split_fov,
+                   split_fov_scale=a.split_fov_scale,
+                   pad_pin=not a.no_pad_pin and not (a.no_res and a.no_gui),
+                   quiet_keys=bool(getattr(a, 'setup', False)))       # must be last
     _write_exe(a.exe, bytes(data))
     open(stamp, 'w').write(
         _sha(a.exe) + ' ' +

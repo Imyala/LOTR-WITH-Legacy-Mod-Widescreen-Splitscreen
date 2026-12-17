@@ -2,17 +2,17 @@
 rem ============================================================
 rem  War in the North - Widescreen Mod
 rem  Author:  Imyala
-rem  Version: 1.9.1
+rem  Version: 1.9.4
 rem  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
 rem  Licensed under MIT. Copyright (c) 2026 Imyala.
 rem  Keep this header intact in forks and redistributions.
 rem ============================================================
 cd /d "%~dp0"
-title War in the North - Widescreen Mod 1.9.1
+title War in the North - Widescreen Mod 1.9.4
 
 echo.
-echo   War in the North - Widescreen Mod 1.9.1 - by Imyala
-echo   widescreen + HUD, local split screen, F5/F6 save keys, FOV keys
+echo   War in the North - Widescreen Mod 1.9.4 - by Imyala
+echo   widescreen + HUD, local split screen
 
 if not exist witn.exe goto nogame
 if not exist witn_patch.py goto nofiles

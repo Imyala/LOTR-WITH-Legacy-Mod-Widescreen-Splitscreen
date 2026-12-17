@@ -2,7 +2,7 @@
 # ============================================================
 #  War in the North - Widescreen Mod
 #  Author:  Imyala
-#  Version: 1.9.1
+#  Version: 1.9.4
 #  Guide:   https://steamcommunity.com/sharedfiles/filedetails/?id=3786147705
 #  Licensed under MIT. Copyright (c) 2026 Imyala.
 #  Keep this header intact in forks and redistributions.
@@ -43,7 +43,7 @@ __license__ = 'MIT'
 __credits__ = ['Imyala']
 import argparse, hashlib, os, re, shutil, struct
 
-VERSION = '1.9.1'
+VERSION = '1.9.4'
 
 
 def parse_res(text):
@@ -212,6 +212,12 @@ RIGHT = {
 
 # ---------------------------------------------------------------------------
 # SPLIT SCREEN  (hud_hd_split.s2.sdf, two players / hud_hd_tri.s2.sdf, three)
+#
+# SUPERSEDED IN 1.9.3 for the two-player file - see "TWO-PLAYER SPLIT SCREEN,
+# 1.9.3" further down: a real split screenshot showed the fill canvas drawing
+# the split HUD 34% wide, and the projection code showed why 1.6's shift was
+# wrong (it was twice too big).  The three-player file is still left alone.
+# The note below is the 09-01 reasoning, kept for the record.
 #
 # These files are LEFT ALONE, and 1.6's attempt to edge-restore them is
 # reverted.  Measured off real two-controller split screen (which works on
@@ -685,6 +691,15 @@ def main():
                          'Known to come out misaligned - the bars are ModelElements '
                          'and their backing plates are BitmapElements and the two do '
                          'not share an anchor.')
+    ap.add_argument('--split-hud', choices=['fit', 'fill'], default='fit',
+                    help="two-player split screen HUD (hud_hd_split).  fit (default, "
+                         "1.9.3): move its corner groups out to the edges of each "
+                         "half, for the plain fit canvas witn_patch.py now uses in "
+                         "split screen.  fill: leave the split layout stock - the "
+                         "companion of witn_patch.py --split-hud fill")
+    ap.add_argument('--split-scale', type=float, default=None,
+                    help='size of the split-screen HUD artwork, 1.0 = stock '
+                         '(default: the same as --icon-scale)')
     ap.add_argument('--keep-labels', action='store_true',
                     help="leave the ' (Widescreen)' suffix on the video-options "
                          "mode list (1.8 blanks it by default)")
@@ -918,7 +933,10 @@ def main():
     # If a 1.6.0 run shifted them, quietly put them back to their baseline -
     # unless a game update has replaced them, in which case the new stock file
     # IS the baseline.
-    for rel in SPLIT_HUDS:
+    split_edit = (a.split_hud == 'fit' and not a.fill and shift > 0.0)
+    if split_edit:
+        shift_split(a, tab, shift / 2.0, build)
+    for rel in (SPLIT_HUDS[1:] if split_edit else SPLIT_HUDS):
         f = os.path.join(a.root, rel)
         if not os.path.isfile(f):
             continue
@@ -943,6 +961,95 @@ def main():
     elif xcomp != 1.0 and not a.no_frontend_scale:
         unstretch_frontend(a, tab, xcomp, build)
     print("done - fully quit the game before relaunching")
+
+
+# ---------------------------------------------------------------------------
+# TWO-PLAYER SPLIT SCREEN, 1.9.3  (hud_hd_split.s2.sdf)
+#
+# What the game does, read out of the GUI projection (the routine behind
+# "site B" in witn_patch.py) and checked against two real screenshots:
+#
+#   * the split HUD is authored on a 640 x 720 page - half the 1280 page;
+#   * each viewport's 2D projection is symmetric about the middle of ITS page,
+#     so a half shows  320 +/- (canvas width / 4)  layout units;
+#   * fill canvas (1.7 - 1.9.2): canvas 1280 wide, each half shows exactly
+#     0..640 - the page reaches both edges of the half, but at 3440x1440 that
+#     is 2.69 px per unit across against 2.0 down: every piece of the HUD is
+#     drawn 34% too wide (the round button prompts come out as ovals);
+#   * fit canvas: 2.0 px per unit both ways, each half shows -110..750 at
+#     3440x1440 - nothing is wide, but the page stops 110 units (220 px) short
+#     of each edge of the half.
+#
+# So the split HUD needs the same edge restore as the single-player HUD with
+# HALF the shift.  1.6.0 used the full single-player shift here, which is the
+# "frame artwork gone, bars visible" report: the party frames went 110 units
+# past the left edge.  Same rules as the single-player pass - named top-level
+# groups only, positions translated and never scaled, text kept inside the
+# safe margin, artwork shrunk in place - with the page 640 wide.
+SPLIT_PAGE = 640.0
+SPLIT_LEFT = LEFT | {'PlayerWeaponBuffs'}     # sits under the party frames in the split layout
+SPLIT_POPUP_MAX = 50.0                        # the tutorial / quest pop-up moves this far at most,
+                                              # as it does in single player (centred text)
+
+
+def shift_split(a, tab, shift, build):
+    f = os.path.join(a.root, SPLIT_HUDS[0])
+    if not os.path.isfile(f):
+        return
+    bak = baseline(f, build, 'the split-screen hud', a.rebase)
+    d = Sdf(bak, tab)                         # always from the pristine copy
+    g0 = a.icon_scale if a.split_scale is None else a.split_scale
+    mid = SPLIT_PAGE / 2.0
+    moved = scaled = clamped = nested = 0
+    for name, props in d.nodes():
+        if name in WORLD:
+            continue
+        left, right = name in SPLIT_LEFT, name in RIGHT
+        if not left and not right:
+            continue
+        is_text = name in TEXT
+        # absolute positions only (see the single-player pass).  The d-pad and
+        # the keyboard skill bar are anchored a little past the page's right
+        # edge and draw back into it, hence the margin.
+        abs_pos = [ps for ps in props['Position']
+                   if 0.0 <= d.pos(ps)[0] <= SPLIT_PAGE + 80.0 and 0.0 <= d.pos(ps)[1] <= 720.0]
+        if not abs_pos:
+            nested += 1
+            continue
+        frac = a.text_fraction if (is_text and left) else 1.0
+        for ps in abs_pos:
+            x0, y, _z = d.pos(ps)
+            x = x0
+            if left and x0 < mid:
+                x = x0 - shift * frac
+            elif right and x0 > mid:
+                x = x0 + (min(shift, SPLIT_POPUP_MAX) if name in CENTRED_TEXT else shift)
+            if is_text and name not in CENTRED_TEXT:
+                lo = max(-shift + SAFE, -SAFE)
+                hi = min(SPLIT_PAGE + shift - SAFE, SPLIT_PAGE - SAFE)
+                # text is only ever stopped short of its move, never pulled
+                # back in past where the game put it
+                c = min(x0, max(x, lo)) if x < x0 else max(x0, min(x, hi)) if x > x0 else x
+                if c != x:
+                    x = c; clamped += 1
+            if x != x0:
+                d.setx(ps, x); moved += 1
+        g = g0 * (a.cluster_scale if name in CLUSTER else 1.0)
+        if abs(g - 1.0) > 1e-6 and not (is_text and not a.scale_text):
+            for ss in props['Scale']:
+                for k in range(2):            # X and Y; Z is depth
+                    off = d.POOL + (ss + k) * 4
+                    v = struct.unpack_from('<f', d.h, off)[0]
+                    struct.pack_into('<f', d.h, off, v * g)
+                scaled += 1
+    _write_atomic(f, bytes(d.h), 'writing the split-screen hud')
+    _stamp_write(f, build)
+    print(f"  split hud  : {os.path.basename(f)}: corner groups moved {shift:.1f} units out to "
+          f"the edges of each half\n"
+          f"               ({moved} positions, {clamped} text anchors held at the safe margin, "
+          f"{nested} nested copies left alone),\n"
+          f"               artwork at {g0:g} ({scaled} nodes) - for the fit canvas, "
+          f"so nothing in split screen is drawn wide")
 
 
 def unstretch(d, xcomp, names=None):
